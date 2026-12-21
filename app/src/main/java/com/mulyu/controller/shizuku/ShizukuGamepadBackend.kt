@@ -13,6 +13,7 @@ import com.mulyu.controller.core.uinput.Xbox360Profile
 import rikka.shizuku.Shizuku
 
 private const val SHIZUKU_PERMISSION_REQUEST_CODE = 5115
+private const val UINPUT_DEVICE_ID = 1
 
 /** Connection/permission state of the Shizuku-backed uinput device. */
 sealed interface BackendState {
@@ -41,7 +42,6 @@ class ShizukuGamepadBackend(private val context: Context) {
 
     private var uinputService: IUinputService? = null
     private var previousState: PadState = PadState.NEUTRAL
-    private var nextCommandId = 1
 
     var onStateChanged: ((BackendState) -> Unit)? = null
 
@@ -60,7 +60,7 @@ class ShizukuGamepadBackend(private val context: Context) {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val service = IUinputService.Stub.asInterface(binder)
             uinputService = service
-            val registerJson = UinputCommandBuilder.registerCommand(Xbox360Profile.profile)
+            val registerJson = UinputCommandBuilder.registerCommand(Xbox360Profile.profile, id = UINPUT_DEVICE_ID)
             updateState(
                 if (service.start(registerJson)) {
                     previousState = PadState.NEUTRAL
@@ -145,8 +145,9 @@ class ShizukuGamepadBackend(private val context: Context) {
         val events = PadEventTranslator.diff(previousState, next, Xbox360Profile.profile)
         if (events.isEmpty()) return
         previousState = next
-        nextCommandId++
-        runCatching { service.sendCommand(UinputCommandBuilder.injectCommand(events, nextCommandId)) }
+        runCatching {
+            service.sendCommand(UinputCommandBuilder.injectCommand(events, UINPUT_DEVICE_ID))
+        }
     }
 
     private fun updateState(state: BackendState) {

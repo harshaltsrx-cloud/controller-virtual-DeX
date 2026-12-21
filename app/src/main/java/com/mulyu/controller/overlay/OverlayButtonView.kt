@@ -32,6 +32,7 @@ class OverlayButtonView(context: Context, private val label: String) : View(cont
         val cy = height / 2f
         val radius = minOf(width, height) / 2f
         canvas.drawCircle(cx, cy, radius, if (pressed) pressedPaint else idlePaint)
+        textPaint.textSize = minOf(width, height) * if (label.length > 3) 0.19f else 0.38f
         val textY = cy - (textPaint.ascent() + textPaint.descent()) / 2f
         canvas.drawText(label, cx, textY, textPaint)
     }

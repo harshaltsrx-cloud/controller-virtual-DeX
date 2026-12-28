@@ -59,6 +59,7 @@ class MouseUserService : IMouseService.Stub() {
             val process = ProcessBuilder("getevent", "-lt", eventNode)
                 .redirectErrorStream(true).start()
             monitorProcess = process
+            Log.d("DeXMouse-input", "Started getevent for $eventNode; pid=${process.pid()}")
             running = true
             mouseMode = true
             movementThread = Thread {
@@ -71,7 +72,10 @@ class MouseUserService : IMouseService.Stub() {
                         lastMoveAt = now
                         val dx = (x / 32767f * 1050f * dt).roundToInt()
                         val dy = (y / 32767f * 1050f * dt).roundToInt()
-                        if (dx != 0 || dy != 0) sendRel(dx, dy)
+                        if (dx != 0 || dy != 0) {
+                            Log.d("DeXMouse-input", "Motion from stick x=$x y=$y -> dx=$dx dy=$dy")
+                            sendRel(dx, dy)
+                        }
                     } else {
                         lastMoveAt = 0L
                     }
@@ -82,7 +86,13 @@ class MouseUserService : IMouseService.Stub() {
             Thread {
                 try {
                     BufferedReader(InputStreamReader(process.inputStream)).useLines { lines ->
-                        lines.forEach { line -> if (running) handleEventLine(line) }
+                        lines.forEach { line ->
+                        if (running) {
+                            Log.v("DeXMouse-input", "getevent: $line")
+                            handleEventLine(line)
+                        }
+                    }
+                    Log.w("DeXMouse-input", "getevent stream ended; alive=${process.isAlive}")
                     }
                 } catch (_: Throwable) { }
             }.apply { name = "dexmouse-getevent"; isDaemon = true; start() }
@@ -104,8 +114,8 @@ class MouseUserService : IMouseService.Stub() {
         val value = raw.toLongOrNull(16)?.toInt() ?: return
         when (type) {
             "EV_ABS" -> when (code) {
-                "ABS_X" -> stickX = value
-                "ABS_Y" -> stickY = value
+                "ABS_X" -> { stickX = value; Log.d("DeXMouse-input", "ABS_X=$value") }
+                "ABS_Y" -> { stickY = value; Log.d("DeXMouse-input", "ABS_Y=$value") }
                 "ABS_Z", "ABS_RZ" -> {
                     if (mouseMode && value > 0) sendWheel(if (code == "ABS_Z") 1 else -1)
                 }

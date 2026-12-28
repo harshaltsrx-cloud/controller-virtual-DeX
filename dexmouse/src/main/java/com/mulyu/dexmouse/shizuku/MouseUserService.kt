@@ -83,7 +83,8 @@ class MouseUserService : IMouseService.Stub() {
     }
 
     private fun handleEventLine(line: String) {
-        val event = line.substringAfter(": ", "")
+        // getevent -lt on Samsung prints "[timestamp] EV_ABS ..." (no colon).
+        val event = line.substringAfter("] ", line).trim()
         val p = event.trim().split(Regex("\\s+"))
         if (p.size < 3) return
         val type = p[0]

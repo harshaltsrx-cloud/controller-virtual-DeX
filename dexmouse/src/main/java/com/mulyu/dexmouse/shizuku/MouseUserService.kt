@@ -85,17 +85,19 @@ class MouseUserService : IMouseService.Stub() {
 
             Thread {
                 try {
-                    BufferedReader(InputStreamReader(process.inputStream)).useLines { lines ->
-                        lines.forEach { line ->
-                        if (running) {
-                            Log.v("DeXMouse-input", "getevent: $line")
-                            handleEventLine(line)
+                    BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            Log.e("DeXMouse-input", "getevent output: $line")
+                            if (running) handleEventLine(line)
                         }
                     }
-                    Log.w("DeXMouse-input", "getevent stream ended; alive=${process.isAlive}")
-                    }
-                } catch (_: Throwable) { }
-            }.apply { name = "dexmouse-getevent"; isDaemon = true; start() }
+                    val exitCode = runCatching { process.waitFor() }.getOrNull()
+                    Log.e("DeXMouse-input", "getevent stream ended; exitCode=$exitCode alive=${process.isAlive}")
+                } catch (error: Throwable) {
+                    Log.e("DeXMouse-input", "getevent reader failed", error)
+                }
+            }            }.apply { name = "dexmouse-getevent"; isDaemon = true; start() }
             true
         } catch (_: Throwable) {
             running = false

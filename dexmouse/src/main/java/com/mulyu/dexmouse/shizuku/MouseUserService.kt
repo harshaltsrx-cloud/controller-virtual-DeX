@@ -1,0 +1,174 @@
+package com.mulyu.dexmouse.shizuku
+
+import java.io.BufferedReader
+import java.io.BufferedWriter
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Shell-UID helper. It creates a genuine evdev mouse with AOSP uinput and
+ * reads the selected physical controller through getevent. This is the
+ * critical DeX path: events are injected into Android's global input stack,
+ * not drawn as a cursor in the phone app.
+ */
+class MouseUserService : IMouseService.Stub() {
+    private var mouseProcess: Process? = null
+    private var mouseWriter: BufferedWriter? = null
+    private var monitorProcess: Process? = null
+    @Volatile private var running = false
+    @Volatile private var stickX = 0
+    @Volatile private var stickY = 0
+    @Volatile private var lastMoveAt = 0L
+    private var movementThread: Thread? = null
+    private var previousA = false
+    private var previousB = false
+    private var previousToggle = false
+    private var leftDown = false
+    private var rightDown = false
+
+    override fun startMouse(registerJson: String): Boolean = try {
+        destroyMouse()
+        val process = ProcessBuilder("uinput", "-").redirectErrorStream(true).start()
+        mouseProcess = process
+        mouseWriter = BufferedWriter(OutputStreamWriter(process.outputStream))
+        write(registerJson)
+        process.isAlive
+    } catch (_: Throwable) {
+        destroyMouse()
+        false
+    }
+
+    override fun inject(commandJson: String) { write(commandJson) }
+
+    override fun startMonitor(eventNode: String): Boolean {
+        stopMonitor()
+        if (!eventNode.matches(Regex("/dev/input/event[0-9]+"))) return false
+        return try {
+            val process = ProcessBuilder("getevent", "-lt", eventNode)
+                .redirectErrorStream(true).start()
+            monitorProcess = process
+            running = true
+            movementThread = Thread {
+                while (running) {
+                    val x = stickX
+                    val y = stickY
+                    if (abs(x) > 3500 || abs(y) > 3500) {
+                        val now = System.nanoTime()
+                        val dt = if (lastMoveAt == 0L) 0.016f else ((now - lastMoveAt) / 1_000_000_000f).coerceIn(0.005f, 0.04f)
+                        lastMoveAt = now
+                        val dx = (x / 32767f * 1050f * dt).roundToInt()
+                        val dy = (y / 32767f * 1050f * dt).roundToInt()
+                        if (dx != 0 || dy != 0) sendRel(dx, dy)
+                    } else {
+                        lastMoveAt = 0L
+                    }
+                    try { Thread.sleep(16) } catch (_: InterruptedException) { break }
+                }
+            }.apply { name = "dexmouse-motion"; isDaemon = true; start() }
+
+            Thread {
+                try {
+                    BufferedReader(InputStreamReader(process.inputStream)).useLines { lines ->
+                        lines.forEach { line -> if (running) handleEventLine(line) }
+                    }
+                } catch (_: Throwable) { }
+            }.apply { name = "dexmouse-getevent"; isDaemon = true; start() }
+            true
+        } catch (_: Throwable) {
+            running = false
+            false
+        }
+    }
+
+    private fun handleEventLine(line: String) {
+        val event = line.substringAfter(": ", "")
+        val p = event.trim().split(Regex("\\s+"))
+        if (p.size < 3) return
+        val type = p[0]
+        val code = p[1]
+        val raw = p[2].removePrefix("0x")
+        val value = raw.toLongOrNull(16)?.toInt() ?: return
+        when (type) {
+            "EV_ABS" -> when (code) {
+                "ABS_X" -> stickX = value
+                "ABS_Y" -> stickY = value
+                "ABS_Z", "ABS_RZ" -> {
+                    val amount = if (value > 0) 1 else 0
+                    if (amount != 0) sendWheel(if (code == "ABS_Z") 1 else -1)
+                }
+            }
+            "EV_KEY" -> when (code) {
+                "BTN_SOUTH", "BTN_A" -> setButton(value != 0, true)
+                "BTN_EAST", "BTN_B" -> setButton(value != 0, false)
+                "BTN_THUMBL" -> {
+                    val down = value != 0
+                    if (down && !previousToggle) {
+                        // Toggle is surfaced as a distinct signal in the
+                        // notification/UI in the next iteration.
+                    }
+                    previousToggle = down
+                }
+            }
+        }
+    }
+
+    private fun setButton(down: Boolean, left: Boolean) {
+        if (left) {
+            if (leftDown != down) { leftDown = down; sendKey(0x110, down) }
+        } else if (rightDown != down) {
+            rightDown = down
+            sendKey(0x111, down)
+        }
+    }
+
+    private fun sendRel(dx: Int, dy: Int) {
+        val events = mutableListOf<Int>()
+        if (dx != 0) events += listOf(2, 0, dx)
+        if (dy != 0) events += listOf(2, 1, dy)
+        events += listOf(0, 0, 0)
+        injectJson(events)
+    }
+
+    private fun sendWheel(direction: Int) = injectJson(listOf(2, 8, direction, 0, 0, 0))
+    private fun sendKey(code: Int, down: Boolean) = injectJson(listOf(1, code, if (down) 1 else 0, 0, 0, 0))
+
+    private fun injectJson(events: List<Int>) {
+        val json = """{"id":1,"command":"inject","events":[${events.joinToString(",")}]}"""
+        write(json)
+    }
+
+    private fun write(value: String) {
+        val writer = mouseWriter ?: return
+        try { writer.write(value); writer.newLine(); writer.flush() } catch (_: Throwable) { }
+    }
+
+    override fun stopMonitor() {
+        running = false
+        movementThread?.interrupt()
+        movementThread = null
+        runCatching { monitorProcess?.destroy() }
+        monitorProcess = null
+        if (leftDown) sendKey(0x110, false)
+        if (rightDown) sendKey(0x111, false)
+        leftDown = false
+        rightDown = false
+        stickX = 0
+        stickY = 0
+    }
+
+    override fun isAlive(): Boolean = mouseProcess?.isAlive == true
+
+    private fun destroyMouse() {
+        runCatching { mouseWriter?.close() }
+        runCatching { mouseProcess?.destroy() }
+        mouseWriter = null
+        mouseProcess = null
+    }
+
+    override fun destroy() {
+        stopMonitor()
+        destroyMouse()
+    }
+}

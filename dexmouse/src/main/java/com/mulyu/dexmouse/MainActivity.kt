@@ -74,6 +74,15 @@ class MainActivity : ComponentActivity() {
                         }, modifier = Modifier.fillMaxWidth()) { Text("Create virtual mouse") }
                         Button(onClick = {
                             val helper = mouseService
+                            if (helper == null) {
+                                status = "Connect Shizuku first"
+                            } else {
+                                helper.inject("""{"id":1,"command":"inject","events":[2,0,120,2,1,0,0,0,0]}""")
+                                status = "Sent a 120px mouse test — check the cursor"
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Test cursor (move right)") }
+                        Button(onClick = {
+                            val helper = mouseService
                             status = if (helper?.startMonitor(node) == true) "Controller monitor running" else "Monitor failed — check event node and permissions"
                         }, modifier = Modifier.fillMaxWidth()) { Text("Start controller") }
                         OutlinedButton(onClick = {

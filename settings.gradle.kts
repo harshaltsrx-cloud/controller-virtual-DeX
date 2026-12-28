@@ -18,3 +18,4 @@ rootProject.name = "controller"
 
 include(":core")
 include(":app")
+include(":dexmouse")

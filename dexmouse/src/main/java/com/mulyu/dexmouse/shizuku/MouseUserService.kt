@@ -9,21 +9,19 @@ import kotlin.math.roundToInt
 
 /**
  * Shell-UID helper. It creates a genuine evdev mouse with AOSP uinput and
- * reads the selected physical controller through getevent. This is the
- * critical DeX path: events are injected into Android's global input stack,
- * not drawn as a cursor in the phone app.
+ * reads the selected physical controller through getevent. Events enter
+ * Android's global input stack, so the cursor can belong to the DeX display.
  */
 class MouseUserService : IMouseService.Stub() {
     private var mouseProcess: Process? = null
     private var mouseWriter: BufferedWriter? = null
     private var monitorProcess: Process? = null
     @Volatile private var running = false
+    @Volatile private var mouseMode = true
     @Volatile private var stickX = 0
     @Volatile private var stickY = 0
     @Volatile private var lastMoveAt = 0L
     private var movementThread: Thread? = null
-    private var previousA = false
-    private var previousB = false
     private var previousToggle = false
     private var leftDown = false
     private var rightDown = false
@@ -50,11 +48,12 @@ class MouseUserService : IMouseService.Stub() {
                 .redirectErrorStream(true).start()
             monitorProcess = process
             running = true
+            mouseMode = true
             movementThread = Thread {
                 while (running) {
                     val x = stickX
                     val y = stickY
-                    if (abs(x) > 3500 || abs(y) > 3500) {
+                    if (mouseMode && (abs(x) > 3500 || abs(y) > 3500)) {
                         val now = System.nanoTime()
                         val dt = if (lastMoveAt == 0L) 0.016f else ((now - lastMoveAt) / 1_000_000_000f).coerceIn(0.005f, 0.04f)
                         lastMoveAt = now
@@ -95,8 +94,7 @@ class MouseUserService : IMouseService.Stub() {
                 "ABS_X" -> stickX = value
                 "ABS_Y" -> stickY = value
                 "ABS_Z", "ABS_RZ" -> {
-                    val amount = if (value > 0) 1 else 0
-                    if (amount != 0) sendWheel(if (code == "ABS_Z") 1 else -1)
+                    if (mouseMode && value > 0) sendWheel(if (code == "ABS_Z") 1 else -1)
                 }
             }
             "EV_KEY" -> when (code) {
@@ -105,8 +103,8 @@ class MouseUserService : IMouseService.Stub() {
                 "BTN_THUMBL" -> {
                     val down = value != 0
                     if (down && !previousToggle) {
-                        // Toggle is surfaced as a distinct signal in the
-                        // notification/UI in the next iteration.
+                        mouseMode = !mouseMode
+                        if (!mouseMode) releaseButtons()
                     }
                     previousToggle = down
                 }
@@ -115,12 +113,20 @@ class MouseUserService : IMouseService.Stub() {
     }
 
     private fun setButton(down: Boolean, left: Boolean) {
+        if (!mouseMode) return
         if (left) {
             if (leftDown != down) { leftDown = down; sendKey(0x110, down) }
         } else if (rightDown != down) {
             rightDown = down
             sendKey(0x111, down)
         }
+    }
+
+    private fun releaseButtons() {
+        if (leftDown) sendKey(0x110, false)
+        if (rightDown) sendKey(0x111, false)
+        leftDown = false
+        rightDown = false
     }
 
     private fun sendRel(dx: Int, dy: Int) {
@@ -150,10 +156,7 @@ class MouseUserService : IMouseService.Stub() {
         movementThread = null
         runCatching { monitorProcess?.destroy() }
         monitorProcess = null
-        if (leftDown) sendKey(0x110, false)
-        if (rightDown) sendKey(0x111, false)
-        leftDown = false
-        rightDown = false
+        releaseButtons()
         stickX = 0
         stickY = 0
     }

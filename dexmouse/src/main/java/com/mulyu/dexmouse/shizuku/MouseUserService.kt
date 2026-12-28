@@ -59,7 +59,7 @@ class MouseUserService : IMouseService.Stub() {
             val process = ProcessBuilder("getevent", "-lt", eventNode)
                 .redirectErrorStream(true).start()
             monitorProcess = process
-            Log.d("DeXMouse-input", "Started getevent for $eventNode; pid=${process.pid()}")
+            Log.d("DeXMouse-input", "Started getevent for $eventNode; alive=${process.isAlive}")
             running = true
             mouseMode = true
             movementThread = Thread {

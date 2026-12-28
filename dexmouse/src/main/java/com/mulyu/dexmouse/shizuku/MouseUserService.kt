@@ -23,6 +23,7 @@ class MouseUserService : IMouseService.Stub() {
     @Volatile private var lastMoveAt = 0L
     private var movementThread: Thread? = null
     private var previousToggle = false
+    private var l3PressedAtNanos = 0L
     private var leftDown = false
     private var rightDown = false
 
@@ -103,8 +104,17 @@ class MouseUserService : IMouseService.Stub() {
                 "BTN_THUMBL" -> {
                     val down = value != 0
                     if (down && !previousToggle) {
-                        mouseMode = !mouseMode
-                        if (!mouseMode) releaseButtons()
+                        l3PressedAtNanos = System.nanoTime()
+                    } else if (!down && previousToggle) {
+                        val heldNanos = if (l3PressedAtNanos == 0L) 0L
+                            else System.nanoTime() - l3PressedAtNanos
+                        l3PressedAtNanos = 0L
+                        // A normal L3 tap remains available to games such as Genshin.
+                        // Only a deliberate 700 ms hold switches mouse mode.
+                        if (heldNanos >= 700_000_000L) {
+                            mouseMode = !mouseMode
+                            if (!mouseMode) releaseButtons()
+                        }
                     }
                     previousToggle = down
                 }

@@ -4,6 +4,7 @@ import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import android.util.Log
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -32,6 +33,16 @@ class MouseUserService : IMouseService.Stub() {
         val process = ProcessBuilder("uinput", "-").redirectErrorStream(true).start()
         mouseProcess = process
         mouseWriter = BufferedWriter(OutputStreamWriter(process.outputStream))
+        Thread {
+            try {
+                BufferedReader(InputStreamReader(process.inputStream)).useLines { lines ->
+                    lines.forEach { Log.d("DeXMouse-uinput", it) }
+                }
+            } catch (error: Throwable) {
+                Log.e("DeXMouse-uinput", "Output reader failed", error)
+            }
+            Log.w("DeXMouse-uinput", "uinput process output closed; alive=${process.isAlive}")
+        }.apply { name = "dexmouse-uinput-output"; isDaemon = true; start() }
         write(registerJson)
         process.isAlive
     } catch (_: Throwable) {
@@ -158,7 +169,13 @@ class MouseUserService : IMouseService.Stub() {
 
     private fun write(value: String) {
         val writer = mouseWriter ?: return
-        try { writer.write(value); writer.newLine(); writer.flush() } catch (_: Throwable) { }
+        try {
+            writer.write(value)
+            writer.newLine()
+            writer.flush()
+        } catch (error: Throwable) {
+            Log.e("DeXMouse-uinput", "Failed to write command: $value", error)
+        }
     }
 
     override fun stopMonitor() {

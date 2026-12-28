@@ -97,7 +97,7 @@ class MouseUserService : IMouseService.Stub() {
                 } catch (error: Throwable) {
                     Log.e("DeXMouse-input", "getevent reader failed", error)
                 }
-            }            }.apply { name = "dexmouse-getevent"; isDaemon = true; start() }
+            }.apply { name = "dexmouse-getevent"; isDaemon = true; start() }
             true
         } catch (_: Throwable) {
             running = false

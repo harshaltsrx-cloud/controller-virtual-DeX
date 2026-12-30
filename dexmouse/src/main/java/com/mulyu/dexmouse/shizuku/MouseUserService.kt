@@ -70,7 +70,7 @@ class MouseUserService : IMouseService.Stub() {
                         val now = System.nanoTime()
                         val dt = if (lastMoveAt == 0L) 0.016f else ((now - lastMoveAt) / 1_000_000_000f).coerceIn(0.005f, 0.04f)
                         lastMoveAt = now
-                        val dx = (x / 32767f * 1050f * dt).roundToInt()
+                        val dx = (x / 32767f * 525f * dt).roundToInt()
                         val dy = (y / 32767f * 1050f * dt).roundToInt()
                         if (dx != 0 || dy != 0) {
                             Log.d("DeXMouse-input", "Motion from stick x=$x y=$y -> dx=$dx dy=$dy")
@@ -134,9 +134,13 @@ class MouseUserService : IMouseService.Stub() {
                     Log.d("DeXMouse-input", "A/left-click event value=$value mouseMode=$mouseMode")
                     setButton(value != 0, true)
                 }
-                "BTN_EAST", "BTN_B" -> {
-                    Log.d("DeXMouse-input", "B/right-click event value=$value mouseMode=$mouseMode")
+                "BTN_EAST", "BTN_B", "BTN_TR" -> {
+                    Log.d("DeXMouse-input", "B/RB right-click event value=$value mouseMode=$mouseMode")
                     setButton(value != 0, false)
+                }
+                "BTN_TL" -> {
+                    Log.d("DeXMouse-input", "LB left-click event value=$value mouseMode=$mouseMode")
+                    setButton(value != 0, true)
                 }
                 "BTN_THUMBL" -> {
                     val down = value != 0

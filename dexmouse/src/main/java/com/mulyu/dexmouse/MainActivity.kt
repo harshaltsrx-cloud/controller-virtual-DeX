@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import com.mulyu.dexmouse.shizuku.IMouseService
 import com.mulyu.dexmouse.shizuku.MouseUserService
 import rikka.shizuku.Shizuku
@@ -23,7 +24,7 @@ class MainActivity : ComponentActivity() {
     private val requestCode = 7821
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(packageName, MouseUserService::class.java.name))
-            .daemon(false).processNameSuffix("dexmouse").debuggable(BuildConfig.DEBUG).version(1)
+            .daemon(false).processNameSuffix("dexmouse").debuggable(BuildConfig.DEBUG).version(2)
     }
     private val connection = object : android.content.ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -39,6 +40,16 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 var node by remember { mutableStateOf("/dev/input/eventX") }
                 var status by remember { mutableStateOf("Not connected") }
+                var mouseMode by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        val helper = mouseService
+                        if (helper != null) {
+                            mouseMode = runCatching { helper.isMouseMode }.getOrDefault(mouseMode)
+                        }
+                        delay(300)
+                    }
+                }
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text("DeX Mouse", style = MaterialTheme.typography.headlineMedium)
@@ -53,6 +64,28 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text("Status: $status")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Mouse mode", style = MaterialTheme.typography.titleMedium)
+                                Text(if (mouseMode) "Controller acts as a mouse" else "Controller stays in game mode")
+                            }
+                            Switch(
+                                checked = mouseMode,
+                                onCheckedChange = { enabled ->
+                                    val helper = mouseService
+                                    if (helper == null) {
+                                        status = "Connect Shizuku first"
+                                    } else {
+                                        helper.setMouseMode(enabled)
+                                        mouseMode = enabled
+                                        status = if (enabled) "Mouse mode enabled" else "Game mode enabled"
+                                    }
+                                }
+                            )
+                        }
                         Button(onClick = {
                             if (!Shizuku.pingBinder()) {
                                 status = "Start Shizuku first"
@@ -83,13 +116,16 @@ class MainActivity : ComponentActivity() {
                         }, modifier = Modifier.fillMaxWidth()) { Text("Test cursor (move right)") }
                         Button(onClick = {
                             val helper = mouseService
-                            status = if (helper?.startMonitor(node) == true) "Controller monitor running" else "Monitor failed — check event node and permissions"
+                            val started = helper?.startMonitor(node) == true
+                            if (started) mouseMode = true
+                            status = if (started) "Controller monitor running" else "Monitor failed — check event node and permissions"
                         }, modifier = Modifier.fillMaxWidth()) { Text("Start controller") }
                         OutlinedButton(onClick = {
                             mouseService?.stopMonitor()
-                            status = "Mouse mode stopped"
+                            mouseMode = false
+                            status = "Controller monitor stopped"
                         }, modifier = Modifier.fillMaxWidth()) { Text("Stop mouse mode") }
-                        Text("Controls: left stick = cursor · A = left click · B = right click · L3 = toggle (next build) · triggers = scroll")
+                        Text("Controls: left stick = cursor · A/LB = left click · B/RB = right click · hold L3 for 700 ms to toggle · triggers = scroll")
                         Text("Prototype note: select the Xbox controller's /dev/input/event node. We'll add automatic device discovery after validating the event format on your S24.")
                     }
                 }

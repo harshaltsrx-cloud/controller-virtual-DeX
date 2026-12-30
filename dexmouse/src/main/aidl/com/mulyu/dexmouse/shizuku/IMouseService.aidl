@@ -5,6 +5,8 @@ interface IMouseService {
     void inject(String commandJson);
     boolean startMonitor(String eventNode);
     void stopMonitor();
+    void setMouseMode(boolean enabled);
+    boolean isMouseMode();
     boolean isAlive();
     void destroy();
 }

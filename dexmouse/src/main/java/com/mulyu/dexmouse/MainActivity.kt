@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
                     while (true) {
                         val helper = mouseService
                         if (helper != null) {
-                            mouseMode = runCatching { helper.isMouseMode }.getOrDefault(mouseMode)
+                            mouseMode = runCatching { helper.isMouseMode() }.getOrDefault(mouseMode)
                         }
                         delay(300)
                     }

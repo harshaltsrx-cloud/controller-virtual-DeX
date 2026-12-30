@@ -123,8 +123,14 @@ class MouseUserService : IMouseService.Stub() {
                 }
             }
             "EV_KEY" -> when (code) {
-                "BTN_SOUTH", "BTN_A" -> setButton(value != 0, true)
-                "BTN_EAST", "BTN_B" -> setButton(value != 0, false)
+                "BTN_GAMEPAD", "BTN_SOUTH", "BTN_A" -> {
+                    Log.d("DeXMouse-input", "A/left-click event value=$value mouseMode=$mouseMode")
+                    setButton(value != 0, true)
+                }
+                "BTN_EAST", "BTN_B" -> {
+                    Log.d("DeXMouse-input", "B/right-click event value=$value mouseMode=$mouseMode")
+                    setButton(value != 0, false)
+                }
                 "BTN_THUMBL" -> {
                     val down = value != 0
                     if (down && !previousToggle) {

@@ -70,7 +70,7 @@ class MouseUserService : IMouseService.Stub() {
                         val now = System.nanoTime()
                         val dt = if (lastMoveAt == 0L) 0.016f else ((now - lastMoveAt) / 1_000_000_000f).coerceIn(0.005f, 0.04f)
                         lastMoveAt = now
-                        val dx = (x / 32767f * 270f * dt).roundToInt()
+                        val dx = (x / 32767f * 120f * dt).roundToInt()
                         val dy = (y / 32767f * 270f * dt).roundToInt()
                         if (dx != 0 || dy != 0) {
                             Log.d("DeXMouse-input", "Motion from stick x=$x y=$y -> dx=$dx dy=$dy")
@@ -144,9 +144,7 @@ class MouseUserService : IMouseService.Stub() {
                         val heldNanos = if (l3PressedAtNanos == 0L) 0L else System.nanoTime() - l3PressedAtNanos
                         l3PressedAtNanos = 0L
                         if (heldNanos >= 700_000_000L) {
-                            mouseMode = !mouseMode
-                            Log.i("DeXMouse-input", "Mouse mode toggled: $mouseMode")
-                            if (!mouseMode) releaseButtons()
+                            setMouseMode(!mouseMode)
                         }
                     }
                     previousToggle = down
@@ -213,6 +211,14 @@ class MouseUserService : IMouseService.Stub() {
         stickX = 0
         stickY = 0
     }
+
+    override fun setMouseMode(enabled: Boolean) {
+        mouseMode = enabled
+        if (!enabled) releaseButtons()
+        Log.i("DeXMouse-input", "Mouse mode set: $mouseMode")
+    }
+
+    override fun isMouseMode(): Boolean = mouseMode
 
     override fun isAlive(): Boolean = mouseProcess?.isAlive == true
 

@@ -71,7 +71,7 @@ class MouseUserService : IMouseService.Stub() {
                         val dt = if (lastMoveAt == 0L) 0.016f else ((now - lastMoveAt) / 1_000_000_000f).coerceIn(0.005f, 0.04f)
                         lastMoveAt = now
                         val dx = (x / 32767f * 120f * dt).roundToInt()
-                        val dy = (y / 32767f * 270f * dt).roundToInt()
+                        val dy = (y / 32767f * 120f * dt).roundToInt()
                         if (dx != 0 || dy != 0) {
                             Log.d("DeXMouse-input", "Motion from stick x=$x y=$y -> dx=$dx dy=$dy")
                             sendRel(dx, dy)
@@ -207,7 +207,7 @@ class MouseUserService : IMouseService.Stub() {
         movementThread = null
         runCatching { monitorProcess?.destroy() }
         monitorProcess = null
-        releaseButtons()
+        setMouseMode(false)
         stickX = 0
         stickY = 0
     }

@@ -107,7 +107,7 @@ class MouseUserService : IMouseService.Stub() {
 
     private fun handleEventLine(line: String) {
         // Parse getevent output by fields; Samsung pads the columns variably.
-        val match = Regex("""\\]\\s*(EV_KEY|EV_ABS)\\s+(\\S+)\\s+(\\S+)""").find(line)
+        val match = Regex("""\]\s*(EV_KEY|EV_ABS)\s+(\S+)\s+(\S+)""").find(line)
         if (match == null) {
             Log.w("DeXMouse-input", "Unparsed getevent line: $line")
             return

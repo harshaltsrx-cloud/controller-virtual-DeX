@@ -181,7 +181,10 @@ class MouseUserService : IMouseService.Stub() {
     }
 
     private fun sendWheel(direction: Int) = injectJson(listOf(2, 8, direction, 0, 0, 0))
-    private fun sendKey(code: Int, down: Boolean) {\n        Log.i("DeXMouse-uinput", "Sending mouse key code=$code down=$down")\n        injectJson(listOf(1, code, if (down) 1 else 0, 0, 0, 0))\n    }
+    private fun sendKey(code: Int, down: Boolean) {
+        Log.i("DeXMouse-uinput", "Sending mouse key code=$code down=$down")
+        injectJson(listOf(1, code, if (down) 1 else 0, 0, 0, 0))
+    }
 
     private fun injectJson(events: List<Int>) {
         val json = """{"id":1,"command":"inject","events":[${events.joinToString(",")}]}"""
@@ -193,7 +196,9 @@ class MouseUserService : IMouseService.Stub() {
         try {
             writer.write(value)
             writer.newLine()
-            writer.flush()\n            Log.d("DeXMouse-uinput", "Wrote command: $value")\n        } catch (error: Throwable) {
+            writer.flush()
+            Log.d("DeXMouse-uinput", "Wrote command: $value")
+        } catch (error: Throwable) {
             Log.e("DeXMouse-uinput", "Failed to write command: $value", error)
         }
     }

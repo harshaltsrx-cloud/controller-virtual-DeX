@@ -113,7 +113,14 @@ class MouseUserService : IMouseService.Stub() {
         val type = p[0]
         val code = p[1]
         val raw = p[2].removePrefix("0x")
-        val value = raw.toLongOrNull(16)?.toInt() ?: return
+        // getevent prints EV_KEY values as DOWN/UP/REPEAT, not hexadecimal.
+        // EV_ABS values remain hexadecimal on Samsung devices.
+        val value = when {
+            type == "EV_KEY" && raw.equals("DOWN", ignoreCase = true) -> 1
+            type == "EV_KEY" && raw.equals("UP", ignoreCase = true) -> 0
+            type == "EV_KEY" && raw.equals("REPEAT", ignoreCase = true) -> 2
+            else -> raw.toLongOrNull(16)?.toInt()
+        } ?: return
         when (type) {
             "EV_ABS" -> when (code) {
                 "ABS_X" -> { stickX = value; Log.d("DeXMouse-input", "ABS_X=$value") }

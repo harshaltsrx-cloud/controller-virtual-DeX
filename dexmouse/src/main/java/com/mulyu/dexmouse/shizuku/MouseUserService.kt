@@ -70,8 +70,8 @@ class MouseUserService : IMouseService.Stub() {
                         val now = System.nanoTime()
                         val dt = if (lastMoveAt == 0L) 0.016f else ((now - lastMoveAt) / 1_000_000_000f).coerceIn(0.005f, 0.04f)
                         lastMoveAt = now
-                        val dx = (x / 32767f * 525f * dt).roundToInt()
-                        val dy = (y / 32767f * 1050f * dt).roundToInt()
+                        val dx = (x / 32767f * 270f * dt).roundToInt()
+                        val dy = (y / 32767f * 270f * dt).roundToInt()
                         if (dx != 0 || dy != 0) {
                             Log.d("DeXMouse-input", "Motion from stick x=$x y=$y -> dx=$dx dy=$dy")
                             sendRel(dx, dy)
@@ -106,54 +106,46 @@ class MouseUserService : IMouseService.Stub() {
     }
 
     private fun handleEventLine(line: String) {
-        // getevent -lt on Samsung prints "[timestamp] EV_ABS ..." (no colon).
-        val event = line.substringAfter("] ", line).trim()
-        val p = event.trim().split(Regex("\\s+"))
-        if (p.size < 3) return
-        val type = p[0]
-        val code = p[1]
-        val raw = p[2].removePrefix("0x")
-        // getevent prints EV_KEY values as DOWN/UP/REPEAT, not hexadecimal.
-        // EV_ABS values remain hexadecimal on Samsung devices.
+        // Parse getevent output by fields; Samsung pads the columns variably.
+        val match = Regex("""\\]\\s*(EV_KEY|EV_ABS)\\s+(\\S+)\\s+(\\S+)""").find(line)
+        if (match == null) {
+            Log.w("DeXMouse-input", "Unparsed getevent line: $line")
+            return
+        }
+        val type = match.groupValues[1]
+        val code = match.groupValues[2]
+        val raw = match.groupValues[3].removePrefix("0x")
         val value = when {
-            type == "EV_KEY" && raw.equals("DOWN", ignoreCase = true) -> 1
-            type == "EV_KEY" && raw.equals("UP", ignoreCase = true) -> 0
-            type == "EV_KEY" && raw.equals("REPEAT", ignoreCase = true) -> 2
+            type == "EV_KEY" && raw.equals("DOWN", true) -> 1
+            type == "EV_KEY" && raw.equals("UP", true) -> 0
+            type == "EV_KEY" && raw.equals("REPEAT", true) -> 2
             else -> raw.toLongOrNull(16)?.toInt()
-        } ?: return
+        }
+        if (value == null) {
+            Log.w("DeXMouse-input", "Unparsed event value: $line")
+            return
+        }
+        Log.i("DeXMouse-input", "Parsed $type $code value=$value mouseMode=$mouseMode")
         when (type) {
             "EV_ABS" -> when (code) {
-                "ABS_X" -> { stickX = value; Log.d("DeXMouse-input", "ABS_X=$value") }
-                "ABS_Y" -> { stickY = value; Log.d("DeXMouse-input", "ABS_Y=$value") }
-                "ABS_Z", "ABS_RZ" -> {
-                    if (mouseMode && value > 0) sendWheel(if (code == "ABS_Z") 1 else -1)
-                }
+                "ABS_X" -> stickX = value
+                "ABS_Y" -> stickY = value
+                "ABS_Z", "ABS_RZ" -> if (mouseMode && value > 0) sendWheel(if (code == "ABS_Z") 1 else -1)
             }
             "EV_KEY" -> when (code) {
-                "BTN_GAMEPAD", "BTN_SOUTH", "BTN_A" -> {
-                    Log.d("DeXMouse-input", "A/left-click event value=$value mouseMode=$mouseMode")
-                    setButton(value != 0, true)
-                }
-                "BTN_EAST", "BTN_B", "BTN_TR" -> {
-                    Log.d("DeXMouse-input", "B/RB right-click event value=$value mouseMode=$mouseMode")
-                    setButton(value != 0, false)
-                }
-                "BTN_TL" -> {
-                    Log.d("DeXMouse-input", "LB left-click event value=$value mouseMode=$mouseMode")
-                    setButton(value != 0, true)
-                }
+                "BTN_GAMEPAD", "BTN_SOUTH", "BTN_A" -> setButton(value != 0, true)
+                "BTN_EAST", "BTN_B", "BTN_TR" -> setButton(value != 0, false)
+                "BTN_TL" -> setButton(value != 0, true)
                 "BTN_THUMBL" -> {
                     val down = value != 0
                     if (down && !previousToggle) {
                         l3PressedAtNanos = System.nanoTime()
                     } else if (!down && previousToggle) {
-                        val heldNanos = if (l3PressedAtNanos == 0L) 0L
-                            else System.nanoTime() - l3PressedAtNanos
+                        val heldNanos = if (l3PressedAtNanos == 0L) 0L else System.nanoTime() - l3PressedAtNanos
                         l3PressedAtNanos = 0L
-                        // A normal L3 tap remains available to games such as Genshin.
-                        // Only a deliberate 700 ms hold switches mouse mode.
                         if (heldNanos >= 700_000_000L) {
                             mouseMode = !mouseMode
+                            Log.i("DeXMouse-input", "Mouse mode toggled: $mouseMode")
                             if (!mouseMode) releaseButtons()
                         }
                     }
@@ -189,7 +181,7 @@ class MouseUserService : IMouseService.Stub() {
     }
 
     private fun sendWheel(direction: Int) = injectJson(listOf(2, 8, direction, 0, 0, 0))
-    private fun sendKey(code: Int, down: Boolean) = injectJson(listOf(1, code, if (down) 1 else 0, 0, 0, 0))
+    private fun sendKey(code: Int, down: Boolean) {\n        Log.i("DeXMouse-uinput", "Sending mouse key code=$code down=$down")\n        injectJson(listOf(1, code, if (down) 1 else 0, 0, 0, 0))\n    }
 
     private fun injectJson(events: List<Int>) {
         val json = """{"id":1,"command":"inject","events":[${events.joinToString(",")}]}"""
@@ -201,8 +193,7 @@ class MouseUserService : IMouseService.Stub() {
         try {
             writer.write(value)
             writer.newLine()
-            writer.flush()
-        } catch (error: Throwable) {
+            writer.flush()\n            Log.d("DeXMouse-uinput", "Wrote command: $value")\n        } catch (error: Throwable) {
             Log.e("DeXMouse-uinput", "Failed to write command: $value", error)
         }
     }
